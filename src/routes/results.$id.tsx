@@ -1,14 +1,18 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { ArrowLeft, Check, Copy, Globe, Instagram, Linkedin, MapPin } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ArrowLeft, Check, Copy, Download, Globe, Instagram, Linkedin, MapPin, Search } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   TIERS,
+  TOP_CONNECTIONS,
+  UNASSESSED,
+  rankMatches,
+  rankedCsv,
   splitInterests,
-  splitTopConnections,
   tierForScore,
   type Attendee,
   type Match,
@@ -84,18 +88,46 @@ function Results() {
   return <Shell>{run && <RunView run={run} />}</Shell>;
 }
 
+function downloadCsv(run: MatchRun) {
+  // The byte-order mark makes spreadsheet apps read accented names correctly.
+  const blob = new Blob(["\uFEFF", rankedCsv(run.matches)], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "ranked-list.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
 function RunView({ run }: { run: MatchRun }) {
-  const { top, rest } = splitTopConnections(run.matches);
-  let rank = top.length;
+  const [query, setQuery] = useState("");
+  // One continuous ranking: rank 1 is the most important person, N the least.
+  const ranked = useMemo(
+    () => rankMatches(run.matches).map((person, i) => ({ person, rank: i + 1 })),
+    [run.matches],
+  );
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? ranked.filter(({ person }) => `${person.name} ${person.company} ${person.headline}`.toLowerCase().includes(q))
+    : ranked;
+  const top = shown.filter((r) => r.rank <= TOP_CONNECTIONS);
+  const rest = shown.filter((r) => r.rank > TOP_CONNECTIONS);
+  const n = ranked.length;
   return (
     <>
       <h1 className="mt-6 font-display text-5xl leading-[1.05] tracking-tight sm:text-6xl">
         Your people, <em className="text-signal">ranked.</em>
       </h1>
       <p className="mt-4 text-sm text-muted-foreground">
-        {run.analysed} {run.analysed === 1 ? "person" : "people"} ranked from{" "}
-        <span className="break-all">{run.source}</span>
-        {run.total > run.analysed && ` · ${run.total - run.analysed} more were not ranked`}
+        <span className="font-medium text-foreground" data-testid="ranked-count">
+          {run.total > n
+            ? `Ranked ${n} of ${run.total} people`
+            : `Ranked all ${n} ${n === 1 ? "person" : "people"}`}
+        </span>{" "}
+        from <span className="break-all">{run.source}</span>, most important first
+        {run.total > n && ` · ${run.total - n} more were not ranked`}
       </p>
       {run.notices.map((n) => (
         <p key={n} className="mt-4 rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground">
@@ -117,26 +149,55 @@ function RunView({ run }: { run: MatchRun }) {
         </section>
       )}
 
-      <section className="mt-14" aria-labelledby="top-connections">
-        <div className="flex items-baseline justify-between gap-4 border-b border-foreground pb-3">
-          <h2 id="top-connections" className="text-sm font-semibold uppercase tracking-widest text-signal">
-            Your five best connections
-          </h2>
-          <p className="hidden text-sm text-muted-foreground sm:block">Start here.</p>
+      <div className="mt-10 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="relative min-w-0">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            aria-label="Search by name or company"
+            placeholder="Search by name or company"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="h-11 rounded-full pl-10 text-base"
+          />
         </div>
-        <ol>
-          {top.map((p, i) => (
-            <PersonRow key={`${i}-${p.name}`} person={p} rank={i + 1} muted={false} />
-          ))}
-        </ol>
-      </section>
-
-      {rest.length > 0 && (
-        <p className="mt-16 font-display text-3xl tracking-tight">Everyone else</p>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 rounded-full px-5 shadow-none"
+          onClick={() => downloadCsv(run)}
+        >
+          <Download /> Download ranked list (CSV)
+        </Button>
+      </div>
+      {q && (
+        <p className="mt-3 text-sm text-muted-foreground" role="status">
+          {shown.length === 0
+            ? "No one by that name or company on this list."
+            : `${shown.length} of ${n} ${n === 1 ? "person" : "people"} shown · ranks are unchanged`}
+        </p>
       )}
 
+      {top.length > 0 && (
+        <section className="mt-10" aria-labelledby="top-connections">
+          <div className="flex items-baseline justify-between gap-4 border-b border-foreground pb-3">
+            <h2 id="top-connections" className="text-sm font-semibold uppercase tracking-widest text-signal">
+              Your five best connections
+            </h2>
+            <p className="hidden text-sm text-muted-foreground sm:block">Start here.</p>
+          </div>
+          <ol>
+            {top.map(({ person, rank }) => (
+              <PersonRow key={rank} person={person} rank={rank} muted={false} showTier />
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {rest.length > 0 && <p className="mt-16 font-display text-3xl tracking-tight">Everyone else</p>}
+
       {TIERS.map((tier) => {
-        const people = rest.filter((m) => tierForScore(m.score) === tier.id);
+        const people = rest.filter((r) => tierForScore(r.person.score) === tier.id);
         if (people.length === 0) return null;
         return (
           <section key={tier.id} className="mt-8" aria-labelledby={`tier-${tier.id}`}>
@@ -148,10 +209,9 @@ function RunView({ run }: { run: MatchRun }) {
               <p className="hidden text-sm text-muted-foreground sm:block">{tier.blurb}</p>
             </div>
             <ol>
-              {people.map((p) => {
-                rank += 1;
-                return <PersonRow key={`${rank}-${p.name}`} person={p} rank={rank} muted={tier.id === "skip"} />;
-              })}
+              {people.map(({ person, rank }) => (
+                <PersonRow key={rank} person={person} rank={rank} muted={tier.id === "skip"} showTier={false} />
+              ))}
             </ol>
           </section>
         );
@@ -231,22 +291,50 @@ function ProfileDetails({ person }: { person: Attendee }) {
   );
 }
 
-function PersonRow({ person, rank, muted }: { person: Match; rank: number; muted: boolean }) {
+function PersonRow({
+  person,
+  rank,
+  muted,
+  showTier,
+}: {
+  person: Match;
+  rank: number;
+  muted: boolean;
+  showTier: boolean;
+}) {
   const [copied, setCopied] = useState(false);
+  const assessed = person.reason !== UNASSESSED;
+  const tier = TIERS.find((t) => t.id === tierForScore(person.score));
 
   return (
     <li
       data-testid="person"
+      data-rank={rank}
       className={cn(
-        "grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 border-b py-7 sm:grid-cols-[3.5rem_minmax(0,1fr)]",
+        "grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 border-b py-7 sm:grid-cols-[4.5rem_minmax(0,1fr)]",
         muted && "opacity-70",
       )}
     >
-      <span className="pt-1.5 font-display text-2xl leading-none text-muted-foreground tabular-nums">
-        {String(rank).padStart(2, "0")}
+      <span
+        data-testid="rank"
+        className="pt-2 font-display text-xl leading-none text-muted-foreground tabular-nums sm:text-2xl"
+      >
+        #{rank}
       </span>
       <div className="min-w-0">
-        <h3 className="font-display text-3xl leading-tight tracking-tight">{person.name}</h3>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+          <h3 className="font-display text-3xl leading-tight tracking-tight">{person.name}</h3>
+          <p className="shrink-0 pt-1.5 text-right text-xs text-muted-foreground">
+            <span
+              data-testid="score"
+              className="block font-display text-2xl leading-none text-foreground tabular-nums"
+              aria-label={assessed ? `Score ${person.score} out of 100` : "Not assessed"}
+            >
+              {assessed ? person.score : "–"}
+            </span>
+            {showTier && tier && assessed ? tier.label : "score"}
+          </p>
+        </div>
         <ProfileDetails person={person} />
 
         <p className="mt-4 text-[0.95rem] leading-relaxed">

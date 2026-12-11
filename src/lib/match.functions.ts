@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   HEADLINE_MAX,
   LINK_MAX,
+  MAX_ATTENDEES,
   MAX_UPLOAD_ROWS,
   NOTES_MAX,
   parseLinkedInUrl,   parseXHandle,
@@ -139,7 +140,20 @@ export const findMyPeople = createServerFn({ method: "POST" })
       ]);
       const me = { ...merged, interests: addTags(merged.interests, tags) };
 
-      const matches = await rankAttendees([formatUserProfile(me), ...extras].join("\n\n"), list.attendees);
+      const expected = Math.min(list.attendees.length, MAX_ATTENDEES);
+      const { matches, unassessed } = await rankAttendees(
+        [formatUserProfile(me), ...extras].join("\n\n"),
+        list.attendees,
+      );
+      // Everyone on the list (apart from the user) must be in the result.
+      if (matches.length !== expected) {
+        console.error(`Ranked ${matches.length} people, expected ${expected}`);
+        throw new FriendlyError("We couldn't rank everyone on the list. Please try again.");
+      }
+      if (unassessed > 0)
+        notices.push(
+          `We couldn't assess ${unassessed} ${unassessed === 1 ? "person" : "people"}. They are at the bottom of the list.`,
+        );
       const id = await saveRun({
         source: list.source,
         total: list.total,

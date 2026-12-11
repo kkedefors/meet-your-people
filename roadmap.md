@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Everyone on the list is ranked (up to 1,000), at most 6 batches at once, one retry per failed batch; nobody is dropped
+- [x] Results: one continuous ranking with #rank and score on every person, "Ranked all N people", search, and "Download ranked list (CSV)"
+- [ ] Try a list close to 1,000 people (checked with 222; a very long list may take several minutes)
+
 - [x] "Are you on this list?" step: search the loaded list for your name, or say you're not on it
 - [x] Your own profile is built like an attendee's (picked row + typed fields + website text), tagged when needed, compared field by field, and left out of the ranking
 - [x] "Your profile" card at the top of the results page

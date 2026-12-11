@@ -175,7 +175,11 @@ export function parseLinkedInUrl(input: string): string | null {
   return m?.[1] ? `https://www.linkedin.com/in/${m[1]}` : null;
 }
 
-export const MAX_ATTENDEES = 150;
+/** Most people ranked from one list. Everyone up to this number is ranked and shown. */
+export const MAX_ATTENDEES = 1000;
+/** Most people read from one event page (a single page read can't reliably list more). */
+export const EVENT_PAGE_MAX = 150;
+export const UNASSESSED = "We couldn't assess this person.";
 /** Most people saved from one uploaded file. */
 export const MAX_UPLOAD_ROWS = 5000;
 
@@ -199,6 +203,95 @@ export function rankMatches(matches: Match[]): Match[] {
     .map((m, i) => ({ m, i }))
     .sort((a, b) => b.m.score - a.m.score || a.i - b.i)
     .map((x) => x.m);
+}
+
+export type Assessment = { id: number; score: number; reason: string; starter: string; tags: string[] };
+
+/**
+ * Turns the AI's assessments into the ranked list. Every person given comes back exactly once:
+ * someone with no assessment is kept at the bottom (score 0) rather than dropped.
+ */
+export function assembleMatches(attendees: Attendee[], assessments: Assessment[]): Match[] {
+  const byId = new Map(assessments.map((r) => [r.id, r]));
+  const matches = rankMatches(
+    attendees.map((a, id) => {
+      const r = byId.get(id);
+      return {
+        ...a,
+        // AI tags are only used when the person came with no interests of their own.
+        interests: a.interests || cleanTags(r?.tags ?? []).join(", "),
+        score: r ? Math.max(0, Math.min(100, Math.round(r.score))) : 0,
+        reason: r?.reason.trim() || UNASSESSED,
+        starter: r?.starter ?? "",
+      };
+    }),
+  );
+  if (matches.length !== attendees.length)
+    throw new Error(`Ranked ${matches.length} people but the list has ${attendees.length}`);
+  return matches;
+}
+
+/** Runs `fn` over every item with at most `limit` running at once; results keep the items' order. */
+export async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const out: R[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i] as T, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  return out;
+}
+
+const CSV_COLUMNS = [
+  "Rank",
+  "Score",
+  "Tier",
+  "Name",
+  "Headline",
+  "Company",
+  "Location",
+  "Interests",
+  "Why",
+  "Conversation starter",
+  "LinkedIn",
+  "Website",
+  "X",
+  "Instagram",
+];
+
+function csvCell(value: string | number): string {
+  if (typeof value === "number") return String(value);
+  // A leading =, +, - or @ would run as a formula in a spreadsheet.
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** The whole ranked list as a CSV: one row per person, best match first, rank 1 to N. */
+export function rankedCsv(matches: Match[]): string {
+  const rows = rankMatches(matches).map((m, i) => [
+    i + 1,
+    m.score,
+    TIERS.find((t) => t.id === tierForScore(m.score))?.label ?? "",
+    m.name,
+    m.headline || m.title,
+    m.company,
+    m.location,
+    m.interests,
+    m.reason,
+    m.starter,
+    m.linkedin,
+    m.website,
+    m.x,
+    m.instagram,
+  ]);
+  return [CSV_COLUMNS, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 
 export const TOP_CONNECTIONS = 5;

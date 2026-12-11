@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_ATTENDEES,
+  UNASSESSED,
+  assembleMatches,
   blankAttendee,
+  mapLimit,
+  rankedCsv,
   cleanTags,
   normaliseMatch,
   pageText,
@@ -142,6 +147,75 @@ describe("saved shortlists", () => {
       reason: "r",
       starter: "s",
     });
+  });
+});
+
+describe("ranking everyone", () => {
+  it("ranks up to 1000 people from one list", () => {
+    expect(MAX_ATTENDEES).toBe(1000);
+  });
+
+  it("returns every person exactly once, with unassessed people kept at the bottom", () => {
+    const people = Array.from({ length: 222 }, (_, i) => blankAttendee(`P${i}`));
+    // The batch holding people 25-49 failed; everyone else got a score of at least 1.
+    const assessments = people
+      .map((_, id) => ({ id, score: 1 + (id % 90), reason: "ok", starter: "hi", tags: [] }))
+      .filter((r) => r.id < 25 || r.id >= 50);
+    const matches = assembleMatches(people, assessments);
+    expect(matches).toHaveLength(222);
+    expect(new Set(matches.map((m) => m.name)).size).toBe(222);
+    const bottom = matches.slice(-25);
+    expect(bottom.map((m) => m.name)).toEqual(people.slice(25, 50).map((p) => p.name));
+    expect(bottom.every((m) => m.score === 0 && m.reason === UNASSESSED)).toBe(true);
+  });
+
+  it("breaks ties by original list order", () => {
+    const people = ["a", "b", "c"].map((n) => blankAttendee(n));
+    const matches = assembleMatches(
+      people,
+      [70, 90, 70].map((score, id) => ({ id, score, reason: "r", starter: "", tags: [] })),
+    );
+    expect(matches.map((m) => m.name)).toEqual(["b", "a", "c"]);
+  });
+
+  it("never runs more than the allowed number of batches at once, and keeps their order", async () => {
+    let running = 0;
+    let peak = 0;
+    const out = await mapLimit(
+      Array.from({ length: 40 }, (_, i) => i),
+      6,
+      async (i) => {
+        running++;
+        peak = Math.max(peak, running);
+        await new Promise((r) => setTimeout(r, 1));
+        running--;
+        return i * 2;
+      },
+    );
+    expect(peak).toBe(6);
+    expect(out).toEqual(Array.from({ length: 40 }, (_, i) => i * 2));
+  });
+});
+
+describe("ranked list download", () => {
+  it("has one row per person with rank 1 to N and the agreed columns", () => {
+    const low: Match = { ...m("Low, Jr", 10), reason: 'Said "no"', company: "=cmd()" };
+    const top: Match = {
+      ...m("Top", 95),
+      headline: "Founder",
+      location: "Oslo",
+      interests: "agents, AI/ML",
+      starter: "Hi",
+      linkedin: "https://www.linkedin.com/in/top",
+    };
+    expect(rankedCsv([low, top])).toBe(
+      [
+        "Rank,Score,Tier,Name,Headline,Company,Location,Interests,Why,Conversation starter,LinkedIn,Website,X,Instagram",
+        'Top,Founder,,Oslo,"agents, AI/ML",,Hi,https://www.linkedin.com/in/top,,,'.replace(/^/, "1,95,Must meet,"),
+        `2,10,No need to meet,"Low, Jr",,'=cmd(),,,"Said ""no""",,,,,`,
+        "",
+      ].join("\r\n"),
+    );
   });
 });
 
