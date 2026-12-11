@@ -1,6 +1,8 @@
 # Roadmap
 
 - [x] Upload page, AI matching, ranked results page
-- [ ] Set up Lovable Cloud and save each shortlist so the results page survives a reload
-- [ ] Match from the user's LinkedIn profile link instead of a typed note
-- [ ] Check the full flow in the running app
+- [x] Set up Lovable Cloud
+- [x] Save each shortlist so the results page survives a reload and has its own link
+- [x] Optional LinkedIn, X and personal website fields below "About you", used in the matching
+- [ ] Connect Apollo (reads LinkedIn profiles) and X (reads X bios) — waits on the user's accounts
+- [x] Check the full flow in the running app

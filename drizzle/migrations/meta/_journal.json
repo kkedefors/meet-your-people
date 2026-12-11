@@ -8,6 +8,13 @@
       "when": 1796958859907,
       "tag": "0000_create_shortlists",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796958989685,
+      "tag": "0001_add_shortlist_notices",
+      "breakpoints": true
     }
   ]
 }

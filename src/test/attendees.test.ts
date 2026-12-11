@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { parseAttendeeCsv, rankMatches, tierForScore, type Match } from "@/lib/attendees";
+import {
+  parseAttendeeCsv,
+  parseLinkedInUrl,
+  parseXHandle,
+  rankMatches,
+  tierForScore,
+  type Match,
+} from "@/lib/attendees";
 
 const m = (name: string, score: number): Match => ({
   name,
@@ -27,5 +34,17 @@ describe("attendee CSV", () => {
     expect(parseAttendeeCsv(csv)).toEqual([
       { name: "Ada Lovelace", title: "Engineer, Analytics", company: "Babbage & Co", notes: "" },
     ]);
+  });
+});
+
+describe("profile links", () => {
+  it("accepts an X handle or link and a LinkedIn profile link", () => {
+    expect(parseXHandle("@ada_l")).toBe("ada_l");
+    expect(parseXHandle("https://x.com/ada_l?s=20")).toBe("ada_l");
+    expect(parseXHandle("not a handle!")).toBeNull();
+    expect(parseLinkedInUrl("linkedin.com/in/ada-lovelace/")).toBe(
+      "https://www.linkedin.com/in/ada-lovelace",
+    );
+    expect(parseLinkedInUrl("https://example.com/ada")).toBeNull();
   });
 });

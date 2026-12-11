@@ -1,19 +1,22 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeft, Check, Copy } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
-import {
-  RESULTS_STORAGE_KEY,
-  TIERS,
-  tierForScore,
-  type Match,
-  type MatchRun,
-} from "@/lib/attendees";
+import { TIERS, tierForScore, type Match, type MatchRun } from "@/lib/attendees";
+import { shortlistQuery } from "@/lib/match.functions";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/results")({
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const Route = createFileRoute("/results/$id")({
+  loader: async ({ context, params }) => {
+    if (!UUID.test(params.id)) throw notFound();
+    const run = await context.queryClient.ensureQueryData(shortlistQuery(params.id));
+    if (!run) throw notFound();
+  },
   head: () => ({
     meta: [
       { title: "Your shortlist — Shortlist" },
@@ -26,21 +29,19 @@ export const Route = createFileRoute("/results")({
     ],
   }),
   component: Results,
+  notFoundComponent: () => (
+    <Shell>
+      <Empty title="No shortlist here." text="This list doesn't exist. Start a new one to see who you should meet." />
+    </Shell>
+  ),
+  errorComponent: () => (
+    <Shell>
+      <Empty title="This list didn't load." text="Something went wrong on our end. Please try again in a moment." />
+    </Shell>
+  ),
 });
 
-function Results() {
-  // undefined = not read yet, null = nothing saved
-  const [run, setRun] = useState<MatchRun | null | undefined>(undefined);
-
-  useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem(RESULTS_STORAGE_KEY);
-      setRun(raw ? (JSON.parse(raw) as MatchRun) : null);
-    } catch {
-      setRun(null);
-    }
-  }, []);
-
+function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
@@ -51,23 +52,28 @@ function Results() {
         >
           <ArrowLeft className="size-4" /> New list
         </Link>
-
-        {run === null && (
-          <div className="mt-16">
-            <h1 className="font-display text-5xl tracking-tight">No shortlist yet.</h1>
-            <p className="mt-4 text-muted-foreground">
-              Upload an attendee list to see who you should meet.
-            </p>
-            <Button asChild className="mt-8 h-12 rounded-full px-8 shadow-none">
-              <Link to="/">Find My People</Link>
-            </Button>
-          </div>
-        )}
-
-        {run && <RunView run={run} />}
+        {children}
       </main>
     </div>
   );
+}
+
+function Empty({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="mt-16">
+      <h1 className="font-display text-5xl tracking-tight">{title}</h1>
+      <p className="mt-4 text-muted-foreground">{text}</p>
+      <Button asChild className="mt-8 h-12 rounded-full px-8 shadow-none">
+        <Link to="/">Find My People</Link>
+      </Button>
+    </div>
+  );
+}
+
+function Results() {
+  const { id } = Route.useParams();
+  const { data: run } = useSuspenseQuery(shortlistQuery(id));
+  return <Shell>{run && <RunView run={run} />}</Shell>;
 }
 
 function RunView({ run }: { run: MatchRun }) {
@@ -82,6 +88,11 @@ function RunView({ run }: { run: MatchRun }) {
         <span className="break-all">{run.source}</span>
         {run.total > run.analysed && ` · ${run.total - run.analysed} more were not ranked`}
       </p>
+      {run.notices.map((n) => (
+        <p key={n} className="mt-4 rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground">
+          {n}
+        </p>
+      ))}
 
       {TIERS.map((tier) => {
         const people = run.matches.filter((m) => tierForScore(m.score) === tier.id);

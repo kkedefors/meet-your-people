@@ -20,6 +20,7 @@ export type Database = {
           created_at: string
           id: string
           matches: NonNullable<Json>
+          notices: NonNullable<Json>
           source: string
           total: number
         }
@@ -29,6 +30,7 @@ export type Database = {
           created_at?: string
           id?: string
           matches?: NonNullable<Json>
+          notices?: NonNullable<Json>
           source: string
           total?: number
         }
@@ -37,6 +39,7 @@ export type Database = {
           created_at?: string
           id?: string
           matches?: NonNullable<Json>
+          notices?: NonNullable<Json>
           source?: string
           total?: number
         }

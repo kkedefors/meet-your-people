@@ -11,8 +11,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   MAX_ATTENDEES,
-  RESULTS_STORAGE_KEY,
   parseAttendeeCsv,
+  parseLinkedInUrl,
+  parseXHandle,
   type Attendee,
 } from "@/lib/attendees";
 import { findMyPeople } from "@/lib/match.functions";
@@ -44,6 +45,9 @@ function Index() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [about, setAbout] = useState("");
+  const [linkedin, setLinkedin] = useState("");
+  const [x, setX] = useState("");
+  const [website, setWebsite] = useState("");
   const [file, setFile] = useState<{ name: string; attendees: Attendee[] } | null>(null);
   const [eventUrl, setEventUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -55,8 +59,7 @@ function Index() {
         setError(result.error);
         return;
       }
-      sessionStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify(result.run));
-      void navigate({ to: "/results" });
+      void navigate({ to: "/results/$id", params: { id: result.id } });
     },
     onError: () => setError("Something went wrong while matching. Please try again."),
   });
@@ -84,10 +87,29 @@ function Index() {
       setError("Tell us a little about you and what you're hoping to get from the event.");
       return;
     }
+    if (linkedin.trim() && !parseLinkedInUrl(linkedin)) {
+      setError("That LinkedIn link doesn't look right. It should look like linkedin.com/in/your-name.");
+      return;
+    }
+    if (x.trim() && !parseXHandle(x)) {
+      setError("That X profile doesn't look right. Use your @handle or an x.com link.");
+      return;
+    }
+    const site = website.trim() && !/^https?:\/\//i.test(website.trim()) ? `https://${website.trim()}` : website.trim();
+    if (site && !/^https?:\/\/[^\s.]+\.\S+$/i.test(site)) {
+      setError("That website link doesn't look right.");
+      return;
+    }
+    const links = {
+      ...(linkedin.trim() ? { linkedin: linkedin.trim() } : {}),
+      ...(x.trim() ? { x: x.trim() } : {}),
+      ...(site ? { website: site } : {}),
+    };
     if (file) {
       mutation.mutate({
         data: {
           about,
+          ...links,
           source: file.name,
           total: file.attendees.length,
           attendees: file.attendees.slice(0, MAX_ATTENDEES),
@@ -98,7 +120,7 @@ function Index() {
         setError("Please paste the full event link, starting with https://");
         return;
       }
-      mutation.mutate({ data: { about, eventUrl: eventUrl.trim() } });
+      mutation.mutate({ data: { about, ...links, eventUrl: eventUrl.trim() } });
     } else {
       setError("Upload an attendee list or paste an event link first.");
     }
@@ -134,6 +156,35 @@ function Index() {
               placeholder="I run partnerships at a climate fintech. I'm looking for seed investors, bank innovation leads, and a senior backend hire."
               className="resize-none text-base"
             />
+            <div className="grid gap-2 pt-1 sm:grid-cols-3">
+              <Input
+                aria-label="LinkedIn profile (optional)"
+                value={linkedin}
+                onChange={(e) => setLinkedin(e.target.value)}
+                disabled={busy}
+                placeholder="LinkedIn link"
+                className="h-10 rounded-lg"
+              />
+              <Input
+                aria-label="X profile (optional)"
+                value={x}
+                onChange={(e) => setX(e.target.value)}
+                disabled={busy}
+                placeholder="X @handle"
+                className="h-10 rounded-lg"
+              />
+              <Input
+                aria-label="Personal website (optional)"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                disabled={busy}
+                placeholder="Personal website"
+                className="h-10 rounded-lg"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Optional — add any of these to make your matches more personal.
+            </p>
           </div>
 
           <div className="space-y-3">

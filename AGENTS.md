@@ -34,3 +34,5 @@ use the editor.
 - Attendee matching lives in `src/lib/match.server.ts` (AI calls) behind the `findMyPeople` server function; ranking rules, tiers and CSV parsing stay in client-safe `src/lib/attendees.ts` so they are unit-tested without the AI. Why: keeps the gateway key server-only and the rules testable.
 - AI calls use `@lovable.dev/ai-gateway` `streamResponse` with strict `json_schema` output, split into parallel batches. Why: long lists otherwise outlast the request timeout.
 - Contact columns (email, phone, address) are dropped while parsing a CSV and never sent to the server. Why: privacy.
+- Shortlists are saved in `public.shortlists` with no anon/authenticated access; `match.server.ts` reads and writes them with the admin client, and a list is reachable only by its uuid at `/results/$id`. Why: the app has no accounts, so the unguessable id is the access key.
+- Profile links are enriched softly in `buildProfile`: website by direct fetch, LinkedIn via the Apollo connector (`APOLLO_API_KEY`), X via the X connector (`X_API_KEY`); a missing connection or failed read becomes a notice on the results page, never an error. Why: links are optional.

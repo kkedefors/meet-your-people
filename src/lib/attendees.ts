@@ -20,10 +20,30 @@ export type MatchRun = {
   total: number;
   analysed: number;
   matches: Match[];
+  /** Short notes for the reader, e.g. a profile link that couldn't be read. */
+  notices: string[];
 };
 
+export type ProfileLinks = { linkedin?: string; x?: string; website?: string };
+
+/** Accepts "@handle", "handle" or an x.com / twitter.com link. Returns the bare handle or null. */
+export function parseXHandle(input: string): string | null {
+  const m = input
+    .trim()
+    .match(/^(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/@?([A-Za-z0-9_]{1,15})(?:[/?#].*)?$/i);
+  const handle = m?.[1] ?? input.trim().replace(/^@/, "");
+  return /^[A-Za-z0-9_]{1,15}$/.test(handle) ? handle : null;
+}
+
+/** Returns a normalised linkedin.com/in/... link, or null when it isn't a profile link. */
+export function parseLinkedInUrl(input: string): string | null {
+  const m = input
+    .trim()
+    .match(/^(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/([^/?#\s]{2,100})/i);
+  return m?.[1] ? `https://www.linkedin.com/in/${m[1]}` : null;
+}
+
 export const MAX_ATTENDEES = 150;
-export const RESULTS_STORAGE_KEY = "shortlist:last-run";
 
 export const TIERS: { id: Tier; label: string; blurb: string }[] = [
   { id: "must", label: "Must meet", blurb: "Make time for these people first." },

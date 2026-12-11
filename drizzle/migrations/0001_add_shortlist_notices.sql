@@ -1,0 +1,1 @@
+ALTER TABLE public.shortlists ADD COLUMN notices jsonb NOT NULL DEFAULT '[]'::jsonb;
