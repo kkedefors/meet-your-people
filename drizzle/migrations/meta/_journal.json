@@ -22,6 +22,13 @@
       "when": 1796959175223,
       "tag": "0002_create_attendees",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796960685028,
+      "tag": "0003_add_attendee_profile_columns",
+      "breakpoints": true
     }
   ]
 }

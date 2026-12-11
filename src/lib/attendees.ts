@@ -2,10 +2,89 @@
 
 export type Attendee = {
   name: string;
+  /** Same text as the headline (kept for older saved lists). */
   title: string;
   company: string;
   notes: string;
+  headline: string;
+  location: string;
+  /** Comma-separated interests, from the file or tagged by the AI. */
+  interests: string;
+  linkedin: string;
+  website: string;
+  x: string;
+  instagram: string;
 };
+
+export const HEADLINE_MAX = 400;
+export const NOTES_MAX = 600;
+export const LINK_MAX = 500;
+
+/** The only tags the AI may assign to a person with no interests listed. */
+export const INTEREST_TAGS = [
+  "AI/ML",
+  "founder/startups",
+  "student",
+  "infra/systems",
+  "agents",
+  "research",
+  "fintech/crypto",
+  "design",
+  "devrel/community",
+  "VC/investing",
+  "physical AI/robotics",
+  "security",
+] as const;
+
+export function blankAttendee(name: string): Attendee {
+  return {
+    name,
+    title: "",
+    company: "",
+    notes: "",
+    headline: "",
+    location: "",
+    interests: "",
+    linkedin: "",
+    website: "",
+    x: "",
+    instagram: "",
+  };
+}
+
+/** Keeps a value only when it is an http(s) link; anything else becomes "". */
+export function safeLink(input: string): string {
+  const v = input.trim();
+  if (v.length > LINK_MAX || !/^https?:\/\//i.test(v) || /\s/.test(v)) return "";
+  try {
+    new URL(v);
+    return v;
+  } catch {
+    return "";
+  }
+}
+
+/** Keeps at most three tags, and only ones from the fixed list. */
+export function cleanTags(tags: readonly string[]): string[] {
+  const allowed = new Map<string, string>(INTEREST_TAGS.map((t) => [t.toLowerCase(), t]));
+  const out: string[] = [];
+  for (const t of tags) {
+    const hit = allowed.get(t.trim().toLowerCase());
+    if (hit && !out.includes(hit)) out.push(hit);
+  }
+  return out.slice(0, 3);
+}
+
+export function splitInterests(interests: string): string[] {
+  return interests
+    .split(/[,;]/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
+
+export function stripUrls(text: string): string {
+  return text.replace(/https?:\/\/\S+/gi, " ").replace(/\s+/g, " ").trim();
+}
 
 export type Tier = "must" | "worth" | "maybe" | "skip";
 
@@ -14,6 +93,32 @@ export type Match = Attendee & {
   reason: string;
   starter: string;
 };
+
+/** Reads a saved match, filling in fields that older saved lists don't have. */
+export function normaliseMatch(raw: unknown): Match {
+  const r: Record<string, unknown> = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const s = (k: string) => {
+    const v = r[k];
+    return typeof v === "string" ? v : "";
+  };
+  const score = r["score"];
+  return {
+    name: s("name"),
+    title: s("title") || s("headline"),
+    company: s("company"),
+    notes: s("notes"),
+    headline: s("headline") || s("title"),
+    location: s("location"),
+    interests: s("interests"),
+    linkedin: safeLink(s("linkedin")),
+    website: safeLink(s("website")),
+    x: safeLink(s("x")),
+    instagram: safeLink(s("instagram")),
+    score: typeof score === "number" ? score : 0,
+    reason: s("reason"),
+    starter: s("starter"),
+  };
+}
 
 export type MatchRun = {
   source: string;
@@ -118,6 +223,9 @@ function splitCsv(text: string): string[][] {
 }
 
 const PRIVATE_COLUMN = /e-?mail|phone|mobile|tel|address|zip|postal|ticket|order|id$|^id/i;
+/** Housekeeping remarks about where a value came from, e.g. "Title from LinkedIn headline". */
+const BOOKKEEPING =
+  /^(title|headline|company|location|name|interests?|links?)\b.*\b(from|via|per|on)\b|\b(first|last) name only\b|\bonly an initial\b/i;
 
 /** Reads an attendee CSV. Contact details (email, phone, address) are never kept. */
 export function parseAttendeeCsv(text: string): Attendee[] {
@@ -133,8 +241,28 @@ export function parseAttendeeCsv(text: string): Attendee[] {
     (c, i) => i !== first && i !== last && /^(full[ _-]?)?name$|attendee|^contact$/.test(c),
   );
   const title = find(/title|position|role|designation|job/);
+  const headline = find(/headline/);
   const company = find(/company|organi[sz]ation|employer|firm|affiliation|^org$/);
-  const used = new Set([first, last, full, title, company]);
+  const location = find(/location|^city$/);
+  const interests = find(/interest|^tags?$/);
+  const linkedin = find(/linkedin/);
+  const instagram = find(/instagram|^ig$/);
+  const x = find(/^(x|twitter)([ _-]*(handle|url|link|profile))?$/);
+  const website = find(/^(personal[ _-]?)?(website|site|url|web|homepage)([ _-]*(url|link))?$/);
+  const used = new Set([
+    first,
+    last,
+    full,
+    title,
+    headline,
+    company,
+    location,
+    interests,
+    linkedin,
+    instagram,
+    x,
+    website,
+  ]);
 
   const get = (r: string[], i: number) => (i >= 0 ? (r[i] ?? "").trim() : "");
 
@@ -143,16 +271,55 @@ export function parseAttendeeCsv(text: string): Attendee[] {
     const name = (full >= 0 ? get(r, full) : `${get(r, first)} ${get(r, last)}`).trim();
     if (!name) continue;
     const notes = cols
-      .map((c, i) => (used.has(i) || PRIVATE_COLUMN.test(c) || !get(r, i) ? "" : `${c}: ${get(r, i)}`))
+      .map((c, i) => {
+        if (used.has(i) || PRIVATE_COLUMN.test(c)) return "";
+        // Links and housekeeping remarks never go into the notes.
+        const value = stripUrls(get(r, i))
+          .split(/\s*;\s*/)
+          .filter((part) => part && !BOOKKEEPING.test(part))
+          .join("; ");
+        return value ? `${c}: ${value}` : "";
+      })
       .filter(Boolean)
       .join("; ")
-      .slice(0, 300);
+      .slice(0, NOTES_MAX);
+    const head = (get(r, headline) || get(r, title)).slice(0, HEADLINE_MAX);
     out.push({
       name: name.slice(0, 120),
-      title: get(r, title).slice(0, 160),
+      title: (get(r, title) || head).slice(0, HEADLINE_MAX),
       company: get(r, company).slice(0, 160),
       notes,
+      headline: head,
+      location: get(r, location).slice(0, 160),
+      interests: get(r, interests).slice(0, 300),
+      linkedin: safeLink(get(r, linkedin)),
+      website: safeLink(get(r, website)),
+      x: safeLink(get(r, x)),
+      instagram: safeLink(get(r, instagram)),
     });
   }
   return out;
+}
+
+/**
+ * Turns a web page into plain text. With `linksExceptHost`, links to other sites are kept
+ * inline as "[link: https://…]" so a profile link stays next to the person it belongs to.
+ */
+export function pageText(html: string, linksExceptHost?: string): string {
+  let h = html.replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ");
+  if (linksExceptHost !== undefined) {
+    const own = linksExceptHost.toLowerCase().replace(/^www\./, "");
+    h = h.replace(/<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["'][^>]*>/gi, (_m, href: string) => {
+      const link = safeLink(href.replace(/&amp;/g, "&"));
+      if (!link) return " ";
+      const host = new URL(link).hostname.toLowerCase().replace(/^www\./, "");
+      return host === own ? " " : ` [link: ${link}] `;
+    });
+  }
+  return h
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
 }

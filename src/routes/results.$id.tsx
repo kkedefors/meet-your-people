@@ -1,12 +1,13 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { ArrowLeft, Check, Copy } from "lucide-react";
+import { ArrowLeft, Check, Copy, Globe, Instagram, Linkedin, MapPin } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import {
   TIERS,
+  splitInterests,
   splitTopConnections,
   tierForScore,
   type Match,
@@ -146,7 +147,15 @@ function RunView({ run }: { run: MatchRun }) {
 
 function PersonRow({ person, rank, muted }: { person: Match; rank: number; muted: boolean }) {
   const [copied, setCopied] = useState(false);
-  const role = [person.title, person.company].filter(Boolean);
+  // Older saved lists only have a job title; newer ones have a fuller headline.
+  const headline = person.headline || person.title;
+  const tags = splitInterests(person.interests ?? "");
+  const links = [
+    { label: "LinkedIn", href: person.linkedin, icon: <Linkedin /> },
+    { label: "Website", href: person.website, icon: <Globe /> },
+    { label: "X", href: person.x, icon: <XLogo /> },
+    { label: "Instagram", href: person.instagram, icon: <Instagram /> },
+  ].filter((l) => typeof l.href === "string" && /^https?:\/\//i.test(l.href));
 
   return (
     <li
@@ -161,17 +170,59 @@ function PersonRow({ person, rank, muted }: { person: Match; rank: number; muted
       </span>
       <div className="min-w-0">
         <h3 className="font-display text-3xl leading-tight tracking-tight">{person.name}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {role.length > 0 ? (
+        <p className="mt-1 text-sm text-muted-foreground" data-testid="headline">
+          {headline || person.company ? (
             <>
-              {person.title}
-              {person.title && person.company && <span className="mx-1.5">·</span>}
+              {headline}
+              {headline && person.company && <span className="mx-1.5">·</span>}
               {person.company && <span className="text-foreground">{person.company}</span>}
             </>
           ) : (
             "Role not listed"
           )}
         </p>
+
+        {(person.location || links.length > 0) && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            {person.location && (
+              <span className="inline-flex min-w-0 items-center gap-1" data-testid="location">
+                <MapPin className="size-3.5 shrink-0" aria-hidden />
+                {person.location}
+              </span>
+            )}
+            {links.length > 0 && (
+              <span className="-ml-1.5 inline-flex items-center">
+                {links.map((l) => (
+                  <a
+                    key={l.label}
+                    href={l.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${person.name} on ${l.label}`}
+                    title={l.label}
+                    className="inline-flex size-8 items-center justify-center rounded-full transition-colors hover:bg-secondary hover:text-foreground [&_svg]:size-4"
+                  >
+                    {l.icon}
+                  </a>
+                ))}
+              </span>
+            )}
+          </div>
+        )}
+
+        {tags.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Interests of ${person.name}`}>
+            {tags.map((t) => (
+              <li
+                key={t}
+                data-testid="tag"
+                className="rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground"
+              >
+                {t}
+              </li>
+            ))}
+          </ul>
+        )}
 
         <p className="mt-4 text-[0.95rem] leading-relaxed">
           <span className="mr-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
@@ -206,5 +257,13 @@ function PersonRow({ person, rank, muted }: { person: Match; rank: number; muted
         )}
       </div>
     </li>
+  );
+}
+
+function XLogo() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
   );
 }

@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Full attendee profiles: headline, company, location, interests and LinkedIn / website / X / Instagram links are read from a CSV or event page, saved, used for matching and shown on each person card
+- [x] People with no interests get 1–3 tags from the fixed list, saved with the shortlist
+- [ ] Try an event-page link against a real public attendee page with profile links (only CSV uploads were checked end to end)
+
 - [x] Replace About you with five validated profile fields; prioritize networking goals, hide LinkedIn/X, and retain website
 - [x] Verify structured-profile matching and existing saved results without schema changes or deployment
 

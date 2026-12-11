@@ -18,36 +18,57 @@ export type Database = {
         Row: {
           company: string
           created_at: string
+          headline: string | null
           id: string
+          instagram: string | null
+          interests: string | null
+          linkedin: string | null
+          location: string | null
           name: string
           notes: string
           position: number
           source: string
           title: string
           upload_id: string
+          website: string | null
+          x: string | null
         }
         ComputedFields: never
         Insert: {
           company?: string
           created_at?: string
+          headline?: string | null
           id?: string
+          instagram?: string | null
+          interests?: string | null
+          linkedin?: string | null
+          location?: string | null
           name: string
           notes?: string
           position?: number
           source?: string
           title?: string
           upload_id: string
+          website?: string | null
+          x?: string | null
         }
         Update: {
           company?: string
           created_at?: string
+          headline?: string | null
           id?: string
+          instagram?: string | null
+          interests?: string | null
+          linkedin?: string | null
+          location?: string | null
           name?: string
           notes?: string
           position?: number
           source?: string
           title?: string
           upload_id?: string
+          website?: string | null
+          x?: string | null
         }
         Relationships: []
       }

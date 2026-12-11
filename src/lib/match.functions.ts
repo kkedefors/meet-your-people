@@ -1,7 +1,14 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { MAX_UPLOAD_ROWS, parseLinkedInUrl, parseXHandle, type ProfileLinks } from "./attendees";
+import {
+  HEADLINE_MAX,
+  LINK_MAX,
+  MAX_UPLOAD_ROWS,
+  NOTES_MAX,
+  parseLinkedInUrl,   parseXHandle,
+  type ProfileLinks,
+} from "./attendees";
 import { formatProfile, profileSchema } from "./profile";
 import {
   FriendlyError,
@@ -14,11 +21,24 @@ import {
   saveRun,
 } from "./match.server";
 
+/** Empty, or an http(s) link. */
+const profileLink = z
+  .string()
+  .max(LINK_MAX)
+  .regex(/^(https?:\/\/\S+)?$/i);
+
 const attendeeSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  title: z.string().max(160),
+  title: z.string().max(HEADLINE_MAX),
   company: z.string().max(160),
-  notes: z.string().max(300),
+  notes: z.string().max(NOTES_MAX),
+  headline: z.string().max(HEADLINE_MAX),
+  location: z.string().max(160),
+  interests: z.string().max(300),
+  linkedin: profileLink,
+  website: profileLink,
+  x: profileLink,
+  instagram: profileLink,
 });
 
 const inputSchema = profileSchema
@@ -71,11 +91,12 @@ export const findMyPeople = createServerFn({ method: "POST" })
       const [list, { profile, notices }] = await Promise.all([
         data.uploadId
           ? loadAttendees(data.uploadId)
-          : attendeesFromEventPage(data.eventUrl ?? "").then((attendees) => ({
-              attendees,
-              total: attendees.length,
-              source: data.eventUrl ?? "Event page",
-            })),
+          : attendeesFromEventPage(data.eventUrl ?? "").then(async (attendees) => {
+              const source = data.eventUrl ?? "Event page";
+              // People found on an event page are saved like an uploaded file.
+              await saveAttendees(source.slice(0, 200), attendees);
+              return { attendees, total: attendees.length, source };
+            }),
         buildProfile(formatProfile(data), links),
       ]);
       const matches = await rankAttendees(profile, list.attendees);
