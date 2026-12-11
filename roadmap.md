@@ -6,5 +6,5 @@
 - [x] Optional LinkedIn, X and personal website fields below "About you", used in the matching
 - [x] Attendees table: uploading a CSV saves the people there and matching reads from it
 - [x] Matching step (asked for as a find-matches Edge Function; built as the app's server-side step): pick out the five best connections; check for a Codex model
-- [ ] Connect Apollo (reads LinkedIn profiles) and X (reads X bios) — waits on the user's accounts
+- [ ] Reading LinkedIn and X profiles — the user declined Apollo; waits on them choosing a way to read those profiles
 - [x] Check the full flow in the running app
