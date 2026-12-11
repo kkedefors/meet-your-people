@@ -326,3 +326,35 @@ export async function loadRun(id: string): Promise<MatchRun | null> {
     notices: data.notices as unknown as string[],
   };
 }
+
+/** Saves the people from an uploaded file and returns the id of that upload. */
+export async function saveAttendees(source: string, attendees: Attendee[]): Promise<string> {
+  const uploadId = crypto.randomUUID();
+  const rows = attendees.map((a, position) => ({ upload_id: uploadId, source, position, ...a }));
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await supabaseAdmin.from("attendees").insert(rows.slice(i, i + 500));
+    if (error) {
+      console.error("Saving attendees failed", error.message);
+      throw new FriendlyError("We couldn't save that attendee list. Please try uploading it again.");
+    }
+  }
+  return uploadId;
+}
+
+/** Reads an upload back in file order: the first people to rank, plus the upload's size and file name. */
+export async function loadAttendees(uploadId: string) {
+  const { data, error, count } = await supabaseAdmin
+    .from("attendees")
+    .select("name,title,company,notes,source", { count: "exact" })
+    .eq("upload_id", uploadId)
+    .order("position")
+    .limit(MAX_ATTENDEES);
+  if (error) throw new Error(error.message);
+  if (!data || data.length === 0)
+    throw new FriendlyError("We couldn't find that attendee list. Please upload it again.");
+  return {
+    attendees: data.map(({ source: _source, ...a }) => a),
+    total: count ?? data.length,
+    source: data[0]?.source || "Attendee list",
+  };
+}

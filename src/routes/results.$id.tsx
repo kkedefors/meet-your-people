@@ -5,7 +5,13 @@ import { useState, type ReactNode } from "react";
 
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
-import { TIERS, tierForScore, type Match, type MatchRun } from "@/lib/attendees";
+import {
+  TIERS,
+  splitTopConnections,
+  tierForScore,
+  type Match,
+  type MatchRun,
+} from "@/lib/attendees";
 import { shortlistQuery } from "@/lib/match.functions";
 import { cn } from "@/lib/utils";
 
@@ -77,7 +83,8 @@ function Results() {
 }
 
 function RunView({ run }: { run: MatchRun }) {
-  let rank = 0;
+  const { top, rest } = splitTopConnections(run.matches);
+  let rank = top.length;
   return (
     <>
       <h1 className="mt-6 font-display text-5xl leading-[1.05] tracking-tight sm:text-6xl">
@@ -94,11 +101,29 @@ function RunView({ run }: { run: MatchRun }) {
         </p>
       ))}
 
+      <section className="mt-14" aria-labelledby="top-connections">
+        <div className="flex items-baseline justify-between gap-4 border-b border-foreground pb-3">
+          <h2 id="top-connections" className="text-sm font-semibold uppercase tracking-widest text-signal">
+            Your five best connections
+          </h2>
+          <p className="hidden text-sm text-muted-foreground sm:block">Start here.</p>
+        </div>
+        <ol>
+          {top.map((p, i) => (
+            <PersonRow key={`${i}-${p.name}`} person={p} rank={i + 1} muted={false} />
+          ))}
+        </ol>
+      </section>
+
+      {rest.length > 0 && (
+        <p className="mt-16 font-display text-3xl tracking-tight">Everyone else</p>
+      )}
+
       {TIERS.map((tier) => {
-        const people = run.matches.filter((m) => tierForScore(m.score) === tier.id);
+        const people = rest.filter((m) => tierForScore(m.score) === tier.id);
         if (people.length === 0) return null;
         return (
-          <section key={tier.id} className="mt-14" aria-labelledby={`tier-${tier.id}`}>
+          <section key={tier.id} className="mt-8" aria-labelledby={`tier-${tier.id}`}>
             <div className="flex items-baseline justify-between gap-4 border-b pb-3">
               <h2 id={`tier-${tier.id}`} className="text-sm font-semibold uppercase tracking-widest">
                 {tier.label}

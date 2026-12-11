@@ -4,6 +4,7 @@ import {
   parseLinkedInUrl,
   parseXHandle,
   rankMatches,
+  splitTopConnections,
   tierForScore,
   type Match,
 } from "@/lib/attendees";
@@ -46,5 +47,14 @@ describe("profile links", () => {
       "https://www.linkedin.com/in/ada-lovelace",
     );
     expect(parseLinkedInUrl("https://example.com/ada")).toBeNull();
+  });
+});
+
+describe("best connections", () => {
+  it("picks the five best connections and leaves the rest ranked", () => {
+    const people = [30, 90, 50, 70, 10, 80, 60].map((score) => m(`p${score}`, score));
+    const { top, rest } = splitTopConnections(people);
+    expect(top.map((x) => x.score)).toEqual([90, 80, 70, 60, 50]);
+    expect(rest.map((x) => x.score)).toEqual([30, 10]);
   });
 });

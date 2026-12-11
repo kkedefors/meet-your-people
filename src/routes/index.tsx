@@ -11,12 +11,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   MAX_ATTENDEES,
+  MAX_UPLOAD_ROWS,
   parseAttendeeCsv,
   parseLinkedInUrl,
   parseXHandle,
-  type Attendee,
 } from "@/lib/attendees";
-import { findMyPeople } from "@/lib/match.functions";
+import { findMyPeople, uploadAttendees } from "@/lib/match.functions";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -42,13 +42,14 @@ export const Route = createFileRoute("/")({
 function Index() {
   const navigate = useNavigate();
   const find = useServerFn(findMyPeople);
+  const saveList = useServerFn(uploadAttendees);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [about, setAbout] = useState("");
   const [linkedin, setLinkedin] = useState("");
   const [x, setX] = useState("");
   const [website, setWebsite] = useState("");
-  const [file, setFile] = useState<{ name: string; attendees: Attendee[] } | null>(null);
+  const [file, setFile] = useState<{ name: string; count: number; uploadId: string } | null>(null);
   const [eventUrl, setEventUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +65,8 @@ function Index() {
     onError: () => setError("Something went wrong while matching. Please try again."),
   });
 
+  const upload = useMutation({ mutationFn: saveList });
+
   async function onFile(f: File | undefined) {
     setError(null);
     if (!f) return;
@@ -76,8 +79,21 @@ function Index() {
       setError("We couldn't find any names in that file. It needs a header row with a name column.");
       return;
     }
-    setFile({ name: f.name, attendees });
-    setEventUrl("");
+    if (attendees.length > MAX_UPLOAD_ROWS) {
+      setError(`That list has more than ${MAX_UPLOAD_ROWS} people. Please split it into smaller files.`);
+      return;
+    }
+    try {
+      const result = await upload.mutateAsync({ data: { source: f.name.slice(0, 200), attendees } });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setFile({ name: f.name, count: result.count, uploadId: result.uploadId });
+      setEventUrl("");
+    } catch {
+      setError("We couldn't save that attendee list. Please try again.");
+    }
   }
 
   function submit(e: React.FormEvent) {
@@ -106,15 +122,7 @@ function Index() {
       ...(site ? { website: site } : {}),
     };
     if (file) {
-      mutation.mutate({
-        data: {
-          about,
-          ...links,
-          source: file.name,
-          total: file.attendees.length,
-          attendees: file.attendees.slice(0, MAX_ATTENDEES),
-        },
-      });
+      mutation.mutate({ data: { about, ...links, uploadId: file.uploadId } });
     } else if (eventUrl.trim()) {
       if (!/^https?:\/\/\S+\.\S+/.test(eventUrl.trim())) {
         setError("Please paste the full event link, starting with https://");
@@ -206,8 +214,8 @@ function Index() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{file.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {file.attendees.length} {file.attendees.length === 1 ? "person" : "people"} found
-                    {file.attendees.length > MAX_ATTENDEES &&
+                    {file.count} {file.count === 1 ? "person" : "people"} saved
+                    {file.count > MAX_ATTENDEES &&
                       ` · the first ${MAX_ATTENDEES} will be ranked`}
                   </p>
                 </div>
@@ -227,12 +235,13 @@ function Index() {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={busy}
+                  disabled={busy || upload.isPending}
                   onClick={() => fileInput.current?.click()}
                   className="h-auto w-full flex-col gap-1 rounded-xl border-dashed py-6 shadow-none"
                 >
                   <span className="flex items-center gap-2 text-sm font-medium">
-                    <Upload /> Upload attendee CSV
+                    {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
+                    {upload.isPending ? "Saving your list…" : "Upload attendee CSV"}
                   </span>
                   <span className="text-xs font-normal text-muted-foreground">
                     Columns for name, job title and company
@@ -268,7 +277,7 @@ function Index() {
 
           <Button
             type="submit"
-            disabled={busy}
+            disabled={busy || upload.isPending}
             className="h-14 w-full rounded-full text-base shadow-none"
           >
             {busy ? (

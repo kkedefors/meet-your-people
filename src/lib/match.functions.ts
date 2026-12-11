@@ -1,13 +1,15 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { MAX_ATTENDEES, parseLinkedInUrl, parseXHandle, type ProfileLinks } from "./attendees";
+import { MAX_UPLOAD_ROWS, parseLinkedInUrl, parseXHandle, type ProfileLinks } from "./attendees";
 import {
   FriendlyError,
   attendeesFromEventPage,
   buildProfile,
+  loadAttendees,
   loadRun,
   rankAttendees,
+  saveAttendees,
   saveRun,
 } from "./match.server";
 
@@ -24,12 +26,33 @@ const inputSchema = z
     linkedin: z.string().trim().max(300).optional(),
     x: z.string().trim().max(200).optional(),
     website: z.string().trim().url().max(500).optional(),
-    total: z.number().int().min(0).max(100_000).optional(),
-    source: z.string().max(200).optional(),
-    attendees: z.array(attendeeSchema).min(1).max(MAX_ATTENDEES).optional(),
+    uploadId: z.string().uuid().optional(),
     eventUrl: z.string().trim().url().max(2000).optional(),
   })
-  .refine((d) => Boolean(d.attendees) !== Boolean(d.eventUrl), "Provide a list or a link");
+  .refine((d) => Boolean(d.uploadId) !== Boolean(d.eventUrl), "Provide a list or a link");
+
+export type UploadResult = { ok: true; uploadId: string; count: number } | { ok: false; error: string };
+
+// Public by design (no accounts): the saved rows are only readable by the server, by upload id.
+export const uploadAttendees = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        source: z.string().trim().max(200),
+        attendees: z.array(attendeeSchema).min(1).max(MAX_UPLOAD_ROWS),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<UploadResult> => {
+    try {
+      const uploadId = await saveAttendees(data.source, data.attendees);
+      return { ok: true, uploadId, count: data.attendees.length };
+    } catch (error) {
+      if (error instanceof FriendlyError) return { ok: false, error: error.message };
+      console.error("uploadAttendees failed", error);
+      return { ok: false, error: "We couldn't save that attendee list. Please try again." };
+    }
+  });
 
 export type FindPeopleResult = { ok: true; id: string } | { ok: false; error: string };
 
@@ -45,14 +68,20 @@ export const findMyPeople = createServerFn({ method: "POST" })
       if (x) links.x = x;
       if (data.website) links.website = data.website;
 
-      const [attendees, { profile, notices }] = await Promise.all([
-        data.attendees ?? attendeesFromEventPage(data.eventUrl ?? ""),
+      const [list, { profile, notices }] = await Promise.all([
+        data.uploadId
+          ? loadAttendees(data.uploadId)
+          : attendeesFromEventPage(data.eventUrl ?? "").then((attendees) => ({
+              attendees,
+              total: attendees.length,
+              source: data.eventUrl ?? "Event page",
+            })),
         buildProfile(data.about, links),
       ]);
-      const matches = await rankAttendees(profile, attendees);
+      const matches = await rankAttendees(profile, list.attendees);
       const id = await saveRun({
-        source: data.source ?? data.eventUrl ?? "Attendee list",
-        total: Math.max(data.total ?? 0, attendees.length),
+        source: list.source,
+        total: list.total,
         analysed: matches.length,
         matches,
         notices,

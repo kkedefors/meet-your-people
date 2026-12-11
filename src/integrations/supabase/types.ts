@@ -14,6 +14,43 @@ export type Database = {
   }
   public: {
     Tables: {
+      attendees: {
+        Row: {
+          company: string
+          created_at: string
+          id: string
+          name: string
+          notes: string
+          position: number
+          source: string
+          title: string
+          upload_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          company?: string
+          created_at?: string
+          id?: string
+          name: string
+          notes?: string
+          position?: number
+          source?: string
+          title?: string
+          upload_id: string
+        }
+        Update: {
+          company?: string
+          created_at?: string
+          id?: string
+          name?: string
+          notes?: string
+          position?: number
+          source?: string
+          title?: string
+          upload_id?: string
+        }
+        Relationships: []
+      }
       shortlists: {
         Row: {
           analysed: number

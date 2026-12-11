@@ -44,6 +44,8 @@ export function parseLinkedInUrl(input: string): string | null {
 }
 
 export const MAX_ATTENDEES = 150;
+/** Most people saved from one uploaded file. */
+export const MAX_UPLOAD_ROWS = 5000;
 
 export const TIERS: { id: Tier; label: string; blurb: string }[] = [
   { id: "must", label: "Must meet", blurb: "Make time for these people first." },
@@ -65,6 +67,14 @@ export function rankMatches(matches: Match[]): Match[] {
     .map((m, i) => ({ m, i }))
     .sort((a, b) => b.m.score - a.m.score || a.i - b.i)
     .map((x) => x.m);
+}
+
+export const TOP_CONNECTIONS = 5;
+
+/** The five best connections come first; everyone else follows in ranked order. */
+export function splitTopConnections(matches: Match[]): { top: Match[]; rest: Match[] } {
+  const ranked = rankMatches(matches);
+  return { top: ranked.slice(0, TOP_CONNECTIONS), rest: ranked.slice(TOP_CONNECTIONS) };
 }
 
 function splitCsv(text: string): string[][] {
