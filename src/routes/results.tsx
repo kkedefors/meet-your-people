@@ -1,0 +1,174 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft, Check, Copy } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { SiteHeader } from "@/components/site-header";
+import { Button } from "@/components/ui/button";
+import {
+  RESULTS_STORAGE_KEY,
+  TIERS,
+  tierForScore,
+  type Match,
+  type MatchRun,
+} from "@/lib/attendees";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/results")({
+  head: () => ({
+    meta: [
+      { title: "Your shortlist — Shortlist" },
+      { name: "description", content: "Your ranked list of people to meet at the event." },
+      { property: "og:title", content: "Your shortlist — Shortlist" },
+      { property: "og:description", content: "Your ranked list of people to meet at the event." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: Results,
+});
+
+function Results() {
+  // undefined = not read yet, null = nothing saved
+  const [run, setRun] = useState<MatchRun | null | undefined>(undefined);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(RESULTS_STORAGE_KEY);
+      setRun(raw ? (JSON.parse(raw) as MatchRun) : null);
+    } catch {
+      setRun(null);
+    }
+  }, []);
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-3xl flex-1 px-6 pb-24 pt-8 sm:pt-14">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" /> New list
+        </Link>
+
+        {run === null && (
+          <div className="mt-16">
+            <h1 className="font-display text-5xl tracking-tight">No shortlist yet.</h1>
+            <p className="mt-4 text-muted-foreground">
+              Upload an attendee list to see who you should meet.
+            </p>
+            <Button asChild className="mt-8 h-12 rounded-full px-8 shadow-none">
+              <Link to="/">Find My People</Link>
+            </Button>
+          </div>
+        )}
+
+        {run && <RunView run={run} />}
+      </main>
+    </div>
+  );
+}
+
+function RunView({ run }: { run: MatchRun }) {
+  let rank = 0;
+  return (
+    <>
+      <h1 className="mt-6 font-display text-5xl leading-[1.05] tracking-tight sm:text-6xl">
+        Your people, <em className="text-signal">ranked.</em>
+      </h1>
+      <p className="mt-4 text-sm text-muted-foreground">
+        {run.analysed} {run.analysed === 1 ? "person" : "people"} ranked from{" "}
+        <span className="break-all">{run.source}</span>
+        {run.total > run.analysed && ` · ${run.total - run.analysed} more were not ranked`}
+      </p>
+
+      {TIERS.map((tier) => {
+        const people = run.matches.filter((m) => tierForScore(m.score) === tier.id);
+        if (people.length === 0) return null;
+        return (
+          <section key={tier.id} className="mt-14" aria-labelledby={`tier-${tier.id}`}>
+            <div className="flex items-baseline justify-between gap-4 border-b pb-3">
+              <h2 id={`tier-${tier.id}`} className="text-sm font-semibold uppercase tracking-widest">
+                {tier.label}
+                <span className="ml-2 font-normal text-muted-foreground">{people.length}</span>
+              </h2>
+              <p className="hidden text-sm text-muted-foreground sm:block">{tier.blurb}</p>
+            </div>
+            <ol>
+              {people.map((p) => {
+                rank += 1;
+                return <PersonRow key={`${rank}-${p.name}`} person={p} rank={rank} muted={tier.id === "skip"} />;
+              })}
+            </ol>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+function PersonRow({ person, rank, muted }: { person: Match; rank: number; muted: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const role = [person.title, person.company].filter(Boolean);
+
+  return (
+    <li
+      data-testid="person"
+      className={cn(
+        "grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 border-b py-7 sm:grid-cols-[3.5rem_minmax(0,1fr)]",
+        muted && "opacity-70",
+      )}
+    >
+      <span className="pt-1.5 font-display text-2xl leading-none text-muted-foreground tabular-nums">
+        {String(rank).padStart(2, "0")}
+      </span>
+      <div className="min-w-0">
+        <h3 className="font-display text-3xl leading-tight tracking-tight">{person.name}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {role.length > 0 ? (
+            <>
+              {person.title}
+              {person.title && person.company && <span className="mx-1.5">·</span>}
+              {person.company && <span className="text-foreground">{person.company}</span>}
+            </>
+          ) : (
+            "Role not listed"
+          )}
+        </p>
+
+        <p className="mt-4 text-[0.95rem] leading-relaxed">
+          <span className="mr-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            Why
+          </span>
+          {person.reason}
+        </p>
+
+        {person.starter && (
+          <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded-xl bg-signal-soft py-3 pl-4 pr-2">
+            <p className="text-[0.95rem] leading-relaxed">
+              <span className="mb-1 block text-xs font-semibold uppercase tracking-widest text-signal">
+                Open with
+              </span>
+              “{person.starter}”
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Copy conversation starter for ${person.name}`}
+              onClick={() => {
+                void navigator.clipboard.writeText(person.starter).then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                });
+              }}
+            >
+              {copied ? <Check /> : <Copy />}
+            </Button>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}

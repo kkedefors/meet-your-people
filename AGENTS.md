@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Attendee matching lives in `src/lib/match.server.ts` (AI calls) behind the `findMyPeople` server function; ranking rules, tiers and CSV parsing stay in client-safe `src/lib/attendees.ts` so they are unit-tested without the AI. Why: keeps the gateway key server-only and the rules testable.
+- AI calls use `@lovable.dev/ai-gateway` `streamResponse` with strict `json_schema` output, split into parallel batches. Why: long lists otherwise outlast the request timeout.
+- Contact columns (email, phone, address) are dropped while parsing a CSV and never sent to the server. Why: privacy.
