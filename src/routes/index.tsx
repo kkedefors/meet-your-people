@@ -13,10 +13,9 @@ import {
   MAX_ATTENDEES,
   MAX_UPLOAD_ROWS,
   parseAttendeeCsv,
-  parseLinkedInUrl,
-  parseXHandle,
 } from "@/lib/attendees";
 import { findMyPeople, uploadAttendees } from "@/lib/match.functions";
+import { profileSchema } from "@/lib/profile";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -45,9 +44,11 @@ function Index() {
   const saveList = useServerFn(uploadAttendees);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const [about, setAbout] = useState("");
-  const [linkedin, setLinkedin] = useState("");
-  const [x, setX] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
+  const [company, setCompany] = useState("");
+  const [background, setBackground] = useState("");
+  const [interests, setInterests] = useState("");
+  const [networkingGoals, setNetworkingGoals] = useState("");
   const [website, setWebsite] = useState("");
   const [file, setFile] = useState<{ name: string; count: number; uploadId: string } | null>(null);
   const [eventUrl, setEventUrl] = useState("");
@@ -99,16 +100,9 @@ function Index() {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (about.trim().length < 10) {
-      setError("Tell us a little about you and what you're hoping to get from the event.");
-      return;
-    }
-    if (linkedin.trim() && !parseLinkedInUrl(linkedin)) {
-      setError("That LinkedIn link doesn't look right. It should look like linkedin.com/in/your-name.");
-      return;
-    }
-    if (x.trim() && !parseXHandle(x)) {
-      setError("That X profile doesn't look right. Use your @handle or an x.com link.");
+    const profile = profileSchema.safeParse({ jobTitle, company, background, interests, networkingGoals });
+    if (!profile.success) {
+      setError(profile.error.issues[0]?.message ?? "Please check your profile details.");
       return;
     }
     const site = website.trim() && !/^https?:\/\//i.test(website.trim()) ? `https://${website.trim()}` : website.trim();
@@ -117,18 +111,16 @@ function Index() {
       return;
     }
     const links = {
-      ...(linkedin.trim() ? { linkedin: linkedin.trim() } : {}),
-      ...(x.trim() ? { x: x.trim() } : {}),
       ...(site ? { website: site } : {}),
     };
     if (file) {
-      mutation.mutate({ data: { about, ...links, uploadId: file.uploadId } });
+      mutation.mutate({ data: { ...profile.data, ...links, uploadId: file.uploadId } });
     } else if (eventUrl.trim()) {
       if (!/^https?:\/\/\S+\.\S+/.test(eventUrl.trim())) {
         setError("Please paste the full event link, starting with https://");
         return;
       }
-      mutation.mutate({ data: { about, ...links, eventUrl: eventUrl.trim() } });
+      mutation.mutate({ data: { ...profile.data, ...links, eventUrl: eventUrl.trim() } });
     } else {
       setError("Upload an attendee list or paste an event link first.");
     }
@@ -150,49 +142,36 @@ function Index() {
 
         <form
           onSubmit={submit}
+          noValidate
           className="mt-12 space-y-8 rounded-3xl border bg-card p-6 shadow-[0_1px_0_0_var(--border),0_24px_48px_-32px_color-mix(in_oklab,var(--foreground)_25%,transparent)] sm:p-8"
         >
-          <div className="space-y-2">
-            <Label htmlFor="about">About you</Label>
-            <Textarea
-              id="about"
-              value={about}
-              onChange={(e) => setAbout(e.target.value)}
-              maxLength={1500}
-              rows={4}
-              disabled={busy}
-              placeholder="I run partnerships at a climate fintech. I'm looking for seed investors, bank innovation leads, and a senior backend hire."
-              className="resize-none text-base"
-            />
-            <div className="grid gap-2 pt-1 sm:grid-cols-3">
-              <Input
-                aria-label="LinkedIn profile (optional)"
-                value={linkedin}
-                onChange={(e) => setLinkedin(e.target.value)}
-                disabled={busy}
-                placeholder="LinkedIn link"
-                className="h-10 rounded-lg"
-              />
-              <Input
-                aria-label="X profile (optional)"
-                value={x}
-                onChange={(e) => setX(e.target.value)}
-                disabled={busy}
-                placeholder="X @handle"
-                className="h-10 rounded-lg"
-              />
-              <Input
-                aria-label="Personal website (optional)"
-                value={website}
-                onChange={(e) => setWebsite(e.target.value)}
-                disabled={busy}
-                placeholder="Personal website"
-                className="h-10 rounded-lg"
-              />
+          <div className="space-y-5">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="job-title">Job title</Label>
+                <Input id="job-title" required maxLength={160} value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} disabled={busy} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="company">Company <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                <Input id="company" maxLength={160} value={company} onChange={(e) => setCompany(e.target.value)} disabled={busy} />
+              </div>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Optional — add any of these to make your matches more personal.
-            </p>
+            <div className="space-y-2">
+              <Label htmlFor="background">Background</Label>
+              <Textarea id="background" required maxLength={600} rows={3} value={background} onChange={(e) => setBackground(e.target.value)} disabled={busy} placeholder="Your experience and what you work on" className="resize-none text-base" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="interests">Interests <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Textarea id="interests" maxLength={400} rows={3} value={interests} onChange={(e) => setInterests(e.target.value)} disabled={busy} placeholder="Topics you care about or want to learn about" className="resize-none text-base" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="networking-goals">Networking goals</Label>
+              <Textarea id="networking-goals" required maxLength={600} rows={3} value={networkingGoals} onChange={(e) => setNetworkingGoals(e.target.value)} disabled={busy} placeholder="What you want from this event, e.g. find editors, hire, meet investors" className="resize-none text-base" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="website">Personal website <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Input id="website" aria-label="Personal website (optional)" value={website} onChange={(e) => setWebsite(e.target.value)} disabled={busy} placeholder="Personal website" className="h-10 rounded-lg" />
+            </div>
           </div>
 
           <div className="space-y-3">

@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { MAX_UPLOAD_ROWS, parseLinkedInUrl, parseXHandle, type ProfileLinks } from "./attendees";
+import { formatProfile, profileSchema } from "./profile";
 import {
   FriendlyError,
   attendeesFromEventPage,
@@ -20,9 +21,8 @@ const attendeeSchema = z.object({
   notes: z.string().max(300),
 });
 
-const inputSchema = z
-  .object({
-    about: z.string().trim().min(10).max(1500),
+const inputSchema = profileSchema
+  .extend({
     linkedin: z.string().trim().max(300).optional(),
     x: z.string().trim().max(200).optional(),
     website: z.string().trim().url().max(500).optional(),
@@ -76,7 +76,7 @@ export const findMyPeople = createServerFn({ method: "POST" })
               total: attendees.length,
               source: data.eventUrl ?? "Event page",
             })),
-        buildProfile(data.about, links),
+        buildProfile(formatProfile(data), links),
       ]);
       const matches = await rankAttendees(profile, list.attendees);
       const id = await saveRun({

@@ -52,7 +52,8 @@ const rankSchema = z.object({
 });
 
 const RANK_INSTRUCTIONS = `You help a conference attendee decide who to meet.
-You get a note about the attendee ("me") and a numbered list of other attendees.
+You get a structured profile of the attendee ("me") and a numbered list of other attendees.
+Weigh their networking goals most heavily; use their job title, company, background and interests as supporting context.
 For every person in the list, return:
 - id: their number from the list.
 - score: 0-100, how valuable a conversation would be for "me" given their goals.
@@ -265,7 +266,7 @@ async function xProfile(handle: string): Promise<string | null> {
   return lines.length > 0 ? lines.join("\n") : null;
 }
 
-/** Combines the typed note with whatever the profile links reveal. Unreadable links become notices. */
+/** Combines the structured profile with whatever the profile links reveal. Unreadable links become notices. */
 export async function buildProfile(about: string, links: ProfileLinks) {
   const notices: string[] = [];
   const soft = async (label: string, read: () => Promise<string | null>) => {
