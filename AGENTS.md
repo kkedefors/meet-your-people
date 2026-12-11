@@ -31,7 +31,7 @@ use the editor.
 
 ## Project rules
 
-- Structured profile validation and text formatting live in client-safe `src/lib/profile.ts`; the form shares validation and the server formats the profile before enrichment. Why: field limits and required values remain consistent and unit-testable without AI calls.
+- The user's own profile is attendee-shaped (`UserProfile` in client-safe `src/lib/profile.ts`): `mergeProfile` lays the typed fields over the picked list row, `formatUserProfile` gives the model the same labels attendees get, and `profileSchemaFor(onList)` relaxes job title/background only when a row is picked. Why: like-for-like comparison, and the rules stay unit-testable without AI calls.
 
 - Attendee matching lives in `src/lib/match.server.ts` (AI calls) behind the `findMyPeople` server function; ranking rules, tiers and CSV parsing stay in client-safe `src/lib/attendees.ts` so they are unit-tested without the AI. Why: keeps the gateway key server-only and the rules testable.
 - AI calls use `@lovable.dev/ai-gateway` `streamResponse` with strict `json_schema` output, split into parallel batches. Why: long lists otherwise outlast the request timeout.
@@ -44,3 +44,6 @@ use the editor.
 - Only name, headline, company, location, interests and URL-free notes go to the ranking model; links are never sent, and CSV bookkeeping notes and link values are dropped while parsing. Why: links add nothing to matching and bookkeeping misleads the model.
 - Interest tags for people without interests come from the batched ranking call, restricted to `INTEREST_TAGS` by `cleanTags`, and are stored only in the shortlist's matches. Why: one AI call per batch, and no tag outside the fixed list.
 - Event pages go through `pageText` with off-site hrefs kept inline as `[link: …]`; an extracted link is kept only if that exact marker is in the page text, and event-page people are saved to `public.attendees` like an upload. Why: links must never be invented.
+- The user picks themselves by row `position` within an `upload_id` (`selfPosition`); `loadAttendees` returns that row as `self` and leaves it out of the people ranked. `readEventPage` saves an event page as an upload first so the same picker works for links. Why: one mechanism for both list sources, no new columns.
+- New shortlists store `{ me, people }` in `shortlists.matches`; older ones are a plain array, and `readSaved` reads both. Why: the "Your profile" card needed a home without a schema change.
+- The user is tagged by `tagSelf` (fixed tag list) when not on the list or when they have no interests; a tagging failure never blocks matching. Why: tags are a nicety.

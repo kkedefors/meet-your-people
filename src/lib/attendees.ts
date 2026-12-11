@@ -94,14 +94,16 @@ export type Match = Attendee & {
   starter: string;
 };
 
-/** Reads a saved match, filling in fields that older saved lists don't have. */
-export function normaliseMatch(raw: unknown): Match {
-  const r: Record<string, unknown> = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+const record = (raw: unknown): Record<string, unknown> =>
+  raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+
+/** Reads a saved person, filling in fields that older saved lists don't have. */
+export function normaliseAttendee(raw: unknown): Attendee {
+  const r = record(raw);
   const s = (k: string) => {
     const v = r[k];
     return typeof v === "string" ? v : "";
   };
-  const score = r["score"];
   return {
     name: s("name"),
     title: s("title") || s("headline"),
@@ -114,9 +116,32 @@ export function normaliseMatch(raw: unknown): Match {
     website: safeLink(s("website")),
     x: safeLink(s("x")),
     instagram: safeLink(s("instagram")),
+  };
+}
+
+export function normaliseMatch(raw: unknown): Match {
+  const r = record(raw);
+  const score = r["score"];
+  const s = (k: string) => {
+    const v = r[k];
+    return typeof v === "string" ? v : "";
+  };
+  return {
+    ...normaliseAttendee(raw),
     score: typeof score === "number" ? score : 0,
     reason: s("reason"),
     starter: s("starter"),
+  };
+}
+
+/** A saved shortlist is either the older plain list of matches, or { me, people }. */
+export function readSaved(json: unknown): { me: Attendee | null; matches: Match[] } {
+  if (Array.isArray(json)) return { me: null, matches: json.map(normaliseMatch) };
+  const r = record(json);
+  const people = r["people"];
+  return {
+    me: r["me"] && typeof r["me"] === "object" ? normaliseAttendee(r["me"]) : null,
+    matches: Array.isArray(people) ? people.map(normaliseMatch) : [],
   };
 }
 
@@ -125,6 +150,8 @@ export type MatchRun = {
   total: number;
   analysed: number;
   matches: Match[];
+  /** The user's own profile, shown above the ranking. Missing on older saved lists. */
+  me: Attendee | null;
   /** Short notes for the reader, e.g. a profile link that couldn't be read. */
   notices: string[];
 };

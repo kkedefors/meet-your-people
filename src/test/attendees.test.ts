@@ -6,6 +6,7 @@ import {
   pageText,
   parseAttendeeCsv,
   parseLinkedInUrl,
+  readSaved,
   parseXHandle,
   rankMatches,
   splitTopConnections,
@@ -141,6 +142,16 @@ describe("saved shortlists", () => {
       reason: "r",
       starter: "s",
     });
+  });
+});
+
+describe("saved shortlist shapes", () => {
+  it("reads an older plain list with no user profile, and a newer one with it", () => {
+    const person = { name: "Ada", title: "Engineer", score: 70, reason: "r", starter: "s" };
+    expect(readSaved([person])).toMatchObject({ me: null, matches: [{ name: "Ada", headline: "Engineer" }] });
+    const saved = readSaved({ me: { name: "Me", headline: "Founder", interests: "agents" }, people: [person] });
+    expect(saved.me).toEqual({ ...blankAttendee("Me"), title: "Founder", headline: "Founder", interests: "agents" });
+    expect(saved.matches).toHaveLength(1);
   });
 });
 

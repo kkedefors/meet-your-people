@@ -10,6 +10,7 @@ import {
   splitInterests,
   splitTopConnections,
   tierForScore,
+  type Attendee,
   type Match,
   type MatchRun,
 } from "@/lib/attendees";
@@ -102,6 +103,20 @@ function RunView({ run }: { run: MatchRun }) {
         </p>
       ))}
 
+      {run.me && (
+        <section
+          className="mt-10 rounded-2xl border bg-card px-5 py-4"
+          aria-labelledby="your-profile"
+          data-testid="your-profile"
+        >
+          <h2 id="your-profile" className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            Your profile
+          </h2>
+          {run.me.name && <p className="mt-2 font-display text-2xl leading-tight tracking-tight">{run.me.name}</p>}
+          <ProfileDetails person={run.me} />
+        </section>
+      )}
+
       <section className="mt-14" aria-labelledby="top-connections">
         <div className="flex items-baseline justify-between gap-4 border-b border-foreground pb-3">
           <h2 id="top-connections" className="text-sm font-semibold uppercase tracking-widest text-signal">
@@ -145,8 +160,8 @@ function RunView({ run }: { run: MatchRun }) {
   );
 }
 
-function PersonRow({ person, rank, muted }: { person: Match; rank: number; muted: boolean }) {
-  const [copied, setCopied] = useState(false);
+/** Headline, location, links and interest badges: the same block for an attendee and for "Your profile". */
+function ProfileDetails({ person }: { person: Attendee }) {
   // Older saved lists only have a job title; newer ones have a fuller headline.
   const headline = person.headline || person.title;
   const tags = splitInterests(person.interests ?? "");
@@ -156,6 +171,68 @@ function PersonRow({ person, rank, muted }: { person: Match; rank: number; muted
     { label: "X", href: person.x, icon: <XLogo /> },
     { label: "Instagram", href: person.instagram, icon: <Instagram /> },
   ].filter((l) => typeof l.href === "string" && /^https?:\/\//i.test(l.href));
+
+  return (
+    <>
+      <p className="mt-1 text-sm text-muted-foreground" data-testid="headline">
+        {headline || person.company ? (
+          <>
+            {headline}
+            {headline && person.company && <span className="mx-1.5">·</span>}
+            {person.company && <span className="text-foreground">{person.company}</span>}
+          </>
+        ) : (
+          "Role not listed"
+        )}
+      </p>
+
+      {(person.location || links.length > 0) && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          {person.location && (
+            <span className="inline-flex min-w-0 items-center gap-1" data-testid="location">
+              <MapPin className="size-3.5 shrink-0" aria-hidden />
+              {person.location}
+            </span>
+          )}
+          {links.length > 0 && (
+            <span className="-ml-1.5 inline-flex items-center">
+              {links.map((l) => (
+                <a
+                  key={l.label}
+                  href={l.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${person.name || "You"} on ${l.label}`}
+                  title={l.label}
+                  className="inline-flex size-8 items-center justify-center rounded-full transition-colors hover:bg-secondary hover:text-foreground [&_svg]:size-4"
+                >
+                  {l.icon}
+                </a>
+              ))}
+            </span>
+          )}
+        </div>
+      )}
+
+      {tags.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Interests of ${person.name || "you"}`}>
+          {tags.map((t) => (
+            <li
+              key={t}
+              data-testid="tag"
+              className="rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground"
+            >
+              {t}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function PersonRow({ person, rank, muted }: { person: Match; rank: number; muted: boolean }) {
+  const [copied, setCopied] = useState(false);
 
   return (
     <li
@@ -170,59 +247,7 @@ function PersonRow({ person, rank, muted }: { person: Match; rank: number; muted
       </span>
       <div className="min-w-0">
         <h3 className="font-display text-3xl leading-tight tracking-tight">{person.name}</h3>
-        <p className="mt-1 text-sm text-muted-foreground" data-testid="headline">
-          {headline || person.company ? (
-            <>
-              {headline}
-              {headline && person.company && <span className="mx-1.5">·</span>}
-              {person.company && <span className="text-foreground">{person.company}</span>}
-            </>
-          ) : (
-            "Role not listed"
-          )}
-        </p>
-
-        {(person.location || links.length > 0) && (
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            {person.location && (
-              <span className="inline-flex min-w-0 items-center gap-1" data-testid="location">
-                <MapPin className="size-3.5 shrink-0" aria-hidden />
-                {person.location}
-              </span>
-            )}
-            {links.length > 0 && (
-              <span className="-ml-1.5 inline-flex items-center">
-                {links.map((l) => (
-                  <a
-                    key={l.label}
-                    href={l.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${person.name} on ${l.label}`}
-                    title={l.label}
-                    className="inline-flex size-8 items-center justify-center rounded-full transition-colors hover:bg-secondary hover:text-foreground [&_svg]:size-4"
-                  >
-                    {l.icon}
-                  </a>
-                ))}
-              </span>
-            )}
-          </div>
-        )}
-
-        {tags.length > 0 && (
-          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Interests of ${person.name}`}>
-            {tags.map((t) => (
-              <li
-                key={t}
-                data-testid="tag"
-                className="rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground"
-              >
-                {t}
-              </li>
-            ))}
-          </ul>
-        )}
+        <ProfileDetails person={person} />
 
         <p className="mt-4 text-[0.95rem] leading-relaxed">
           <span className="mr-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">

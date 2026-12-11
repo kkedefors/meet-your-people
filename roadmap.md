@@ -1,5 +1,10 @@
 # Roadmap
 
+- [x] "Are you on this list?" step: search the loaded list for your name, or say you're not on it
+- [x] Your own profile is built like an attendee's (picked row + typed fields + website text), tagged when needed, compared field by field, and left out of the ranking
+- [x] "Your profile" card at the top of the results page
+- [ ] Try "Read list" on a real public event page (both paths were checked with a CSV only)
+
 - [x] Full attendee profiles: headline, company, location, interests and LinkedIn / website / X / Instagram links are read from a CSV or event page, saved, used for matching and shown on each person card
 - [x] People with no interests get 1–3 tags from the fixed list, saved with the shortlist
 - [ ] Try an event-page link against a real public attendee page with profile links (only CSV uploads were checked end to end)
